@@ -16,7 +16,7 @@ Cuando se crea un nuevo box, el sistema genera automáticamente disponibilidad p
 
 ## Tecnologías
 
-- Java 17+
+- Java 21
 - Spring Boot 4.0.8
 - Spring Web MVC
 - Spring Data JPA
@@ -25,6 +25,7 @@ Cuando se crea un nuevo box, el sistema genera automáticamente disponibilidad p
 - Microsoft Entra ID / Azure AD
 - Jakarta Validation
 - Oracle Database
+- Spring Boot Actuator
 - Maven
 - Docker
 
@@ -50,19 +51,14 @@ Oracle Database
 Estructura principal:
 
 ```text
-ms-vidasalud-catalog/
-├── config/
-│   └── SecurityConfig.java
-├── controller/
-│   ├── CatalogController.java
-│   └── ManejadorErrores.java
-├── dto/
-├── model/
+src/main/java/cl/duoc/ms_vidasalud_catalog/
+├── config/          SecurityConfig, RelojConfig
+├── controller/      CatalogController, ManejadorErrores (problem+json)
+├── dto/             Requests y respuestas de la API
+├── exception/       Errores de negocio → 400 / 404 / 409
+├── model/           Servicio, Box, CupoDisponible
 ├── repository/
-├── service/
-│   └── CatalogService.java
-└── resources/
-    └── application.yaml
+└── service/         CatalogService, CatalogServiceImpl
 ```
 
 ## Puerto
@@ -81,7 +77,7 @@ http://localhost:8091
 
 ## Seguridad
 
-Todos los endpoints requieren un **JWT válido emitido por Microsoft Entra ID / Azure AD**.
+Todos los endpoints requieren un **JWT válido emitido por Microsoft Entra ID / Azure AD** (salvo `/actuator/health/**`).
 
 El token debe enviarse mediante:
 
@@ -89,7 +85,12 @@ El token debe enviarse mediante:
 Authorization: Bearer <access_token>
 ```
 
-Aunque este microservicio valida la autenticación, la autorización por roles de la aplicación se centraliza principalmente en el **BFF**.
+Además del BFF, el propio servicio valida los roles (`@PreAuthorize`):
+
+| Operación | Roles |
+|---|---|
+| Consultar servicios, boxes y cupos | Admin, Operador |
+| Crear o modificar servicios, crear boxes y modificar cupos | Admin |
 
 ## Variables de entorno
 
@@ -103,6 +104,8 @@ Aunque este microservicio valida la autenticación, la autorización por roles d
 | `DB_SERVICE` | Service Name de Oracle | `XEPDB1` |
 | `DB_USERNAME` | Usuario Oracle | `vidasalud` |
 | `DB_PASSWORD` | Contraseña Oracle | Configuración local |
+
+Para correr desde el IDE, las variables se pueden dejar en un archivo `.env` (no se versiona).
 
 Para ambientes productivos se recomienda definir estas variables externamente y no almacenar credenciales en el repositorio.
 
@@ -157,6 +160,8 @@ GET /api/v1/catalog/slots?boxId={boxId}&date={fecha}
 PUT /api/v1/catalog/slots/{id}
 ```
 
+Sin `date`, se usan los cupos de hoy. Con `boxId`, solo los de ese box.
+
 Ejemplo para modificar disponibilidad:
 
 ```json
@@ -169,28 +174,18 @@ Los cupos disponibles nunca pueden ser negativos.
 
 ## Ejecución local
 
-El proyecto Spring Boot se encuentra dentro de la carpeta:
-
-```text
-ms-vidasalud-catalog/
-```
-
-Ingresar a ella:
-
-```bash
-cd ms-vidasalud-catalog
-```
+Desde la raíz del repositorio:
 
 Compilar:
 
 ```bash
-mvn clean package
+./mvnw clean package
 ```
 
-Ejecutar:
+Ejecutar (en Windows, `mvnw.cmd`):
 
 ```bash
-mvn spring-boot:run
+./mvnw spring-boot:run
 ```
 
 ## Docker
@@ -204,8 +199,10 @@ docker build -t vidasalud-catalog .
 Ejecutar:
 
 ```bash
-docker run -p 8091:8091 vidasalud-catalog
+docker run -p 8091:8091 --env-file .env vidasalud-catalog
 ```
+
+Para levantarlo junto al resto del sistema: `infra/apps` (`docker compose up -d --build catalog`).
 
 En un ambiente real se deben proporcionar también las variables de Oracle y Microsoft Entra ID.
 
